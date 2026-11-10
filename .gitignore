@@ -1,0 +1,26 @@
+
+# Credenciales privadas
+.env
+.env.*
+!.env.example
+
+# Entorno virtual
+.venv/
+venv/
+
+# Archivos temporales
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Resultados generados
+salidas/
+*.parquet
+
+# Archivos SQL con credenciales
+EmpleadoSql*.sql
+EmpleadoSql*.zip
+
+# Configuracion local
+.vscode/
+ComisionEmpleados_V1_202610.csv
