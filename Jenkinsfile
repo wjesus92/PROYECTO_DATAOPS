@@ -1,5 +1,4 @@
 
-
 pipeline {
     agent any
 
@@ -26,14 +25,21 @@ pipeline {
                 bat 'if not exist etl_comisiones.py exit /b 1'
                 bat 'if not exist requirements.txt exit /b 1'
                 bat 'if not exist tests\\test_etl.py exit /b 1'
-                echo 'Archivos del proyecto encontrados correctamente.'
+            }
+        }
+
+        stage('Preparar entorno virtual') {
+            steps {
+                bat 'if not exist .venv\\Scripts\\python.exe "%PYTHON_EXE%" -m venv .venv'
+                bat '".venv\\Scripts\\python.exe" -m pip install -r requirements.txt'
+                bat '".venv\\Scripts\\python.exe" -m pip --version'
             }
         }
     }
 
     post {
         success {
-            echo 'Pipeline inicial ejecutado correctamente.'
+            echo 'Entorno de Jenkins preparado correctamente.'
         }
 
         failure {
