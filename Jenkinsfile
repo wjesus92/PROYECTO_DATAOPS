@@ -1,4 +1,5 @@
 
+
 pipeline {
     agent any
 
@@ -7,11 +8,16 @@ pipeline {
         disableConcurrentBuilds()
     }
 
+    environment {
+        PYTHON_EXE = 'C:\\Users\\William\\AppData\\Local\\Python\\pythoncore-3.15-64\\python.exe'
+    }
+
     stages {
         stage('Verificar entorno') {
             steps {
-                bat 'python --version'
+                bat '"%PYTHON_EXE%" --version'
                 bat 'git --version'
+                bat 'whoami'
             }
         }
 
@@ -20,7 +26,7 @@ pipeline {
                 bat 'if not exist etl_comisiones.py exit /b 1'
                 bat 'if not exist requirements.txt exit /b 1'
                 bat 'if not exist tests\\test_etl.py exit /b 1'
-                echo 'Archivos del proyecto encontrados.'
+                echo 'Archivos del proyecto encontrados correctamente.'
             }
         }
     }
@@ -29,6 +35,7 @@ pipeline {
         success {
             echo 'Pipeline inicial ejecutado correctamente.'
         }
+
         failure {
             echo 'Error en el pipeline. Revisar Console Output.'
         }
