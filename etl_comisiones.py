@@ -5,6 +5,7 @@ from decimal import Decimal
 import pandas as pd
 import psycopg2
 from dotenv import load_dotenv
+from leer_comisiones import obtener_comisiones
 
 load_dotenv()
 
@@ -31,12 +32,8 @@ try:
 finally:
     conexion.close()
 
-# 2. LEER COMISIONES DESDE CSV
-comisiones = pd.read_csv(
-    "ComisionEmpleados_V1_202610.csv",
-    sep=";",
-    encoding="utf-8-sig"
-)
+# 2. LEER COMISIONES DESDE AZURE BLOB STORAGE
+comisiones = obtener_comisiones()
 
 comisiones = comisiones.rename(columns={
     "Nombre y Apellido": "nombre_csv",

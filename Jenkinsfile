@@ -30,19 +30,17 @@ pipeline {
             steps {
                 withCredentials([
                     file(credentialsId: 'dataops-env', variable: 'ENV_FILE'),
-                    file(credentialsId: 'dataops-comisiones-csv', variable: 'CSV_FILE')
+                    string(credentialsId: 'azure-blob-sas', variable: 'AZURE_BLOB_SAS')
                 ]) {
-                    bat '''
-                    @echo off
-                    copy /Y "%ENV_FILE%" ".env" >nul
-                    if errorlevel 1 exit /b 1
-                    copy /Y "%CSV_FILE%" "ComisionEmpleados_V1_202610.csv" >nul
-                    if errorlevel 1 exit /b 1
-                    ".venv\\Scripts\\python.exe" etl_comisiones.py
-                    '''
+                   bat '''
+                   @echo off
+                   copy /Y "%ENV_FILE%" ".env" >nul
+                   if errorlevel 1 exit /b 1
+                   ".venv\\Scripts\\python.exe" etl_comisiones.py
+                   '''
                 }
             }
-        }
+       }     
 
         stage('Pruebas automatizadas') {
             steps {
