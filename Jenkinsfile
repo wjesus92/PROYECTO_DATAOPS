@@ -26,34 +26,84 @@ pipeline {
             }
         }
 
-        stage('Ejecutar ETL') {
+        stage('CI - Ejecutar ETL') {
             steps {
                 withCredentials([
                     file(credentialsId: 'dataops-env', variable: 'ENV_FILE'),
                     string(credentialsId: 'azure-blob-sas', variable: 'AZURE_BLOB_SAS')
                 ]) {
-                   bat '''
-                   @echo off
-                   copy /Y "%ENV_FILE%" ".env" >nul
-                   if errorlevel 1 exit /b 1
-                   ".venv\\Scripts\\python.exe" etl_comisiones.py
-                   '''
+                    bat '''
+                    @echo off
+                    copy /Y "%ENV_FILE%" ".env" >nul
+                    if errorlevel 1 exit /b 1
+                    ".venv\\Scripts\\python.exe" etl_comisiones.py
+                    '''
                 }
             }
-       }     
+        }
 
-        stage('Pruebas automatizadas') {
+        stage('CI - Pruebas automatizadas') {
             steps {
                 bat '".venv\\Scripts\\python.exe" -m pytest tests/ -v'
             }
         }
 
-        stage('Publicar Parquet en Azure') {
+        stage('CD - Desplegar DEV') {
             steps {
-                withCredentials([
-                    string(credentialsId: 'azure-blob-sas', variable: 'AZURE_BLOB_SAS')
-                ]) {
-                    bat '".venv\\Scripts\\python.exe" subir_azure.py'
+                withEnv(['DATAOPS_ENTORNO=DEV']) {
+                    withCredentials([
+                        string(credentialsId: 'azure-blob-sas', variable: 'AZURE_BLOB_SAS')
+                    ]) {
+                        bat '".venv\\Scripts\\python.exe" subir_azure.py'
+                    }
+                }
+            }
+        }
+
+        stage('CD - Desplegar QAS') {
+            steps {
+                withEnv(['DATAOPS_ENTORNO=QAS']) {
+                    withCredentials([
+                        string(credentialsId: 'azure-blob-sas', variable: 'AZURE_BLOB_SAS')
+                    ]) {
+                        bat '".venv\\Scripts\\python.exe" subir_azure.py'
+                    }
+                }
+            }
+        }
+
+        stage('Validar despliegue QAS') {
+            steps {
+                withEnv(['DATAOPS_ENTORNO=QAS']) {
+                    withCredentials([
+                        string(credentialsId: 'azure-blob-sas', variable: 'AZURE_BLOB_SAS')
+                    ]) {
+                        bat '".venv\\Scripts\\python.exe" validar_azure.py'
+                    }
+                }
+            }
+        }
+
+        stage('CD - Desplegar PRD') {
+            steps {
+                withEnv(['DATAOPS_ENTORNO=PRD']) {
+                    withCredentials([
+                        string(credentialsId: 'azure-blob-sas', variable: 'AZURE_BLOB_SAS')
+                    ]) {
+                        bat '".venv\\Scripts\\python.exe" subir_azure.py'
+                    }
+                }
+            }
+        }
+
+        stage('Validar despliegue PRD') {
+            steps {
+                withEnv(['DATAOPS_ENTORNO=PRD']) {
+                    withCredentials([
+                        string(credentialsId: 'azure-blob-sas', variable: 'AZURE_BLOB_SAS')
+                    ]) {
+                        bat '".venv\\Scripts\\python.exe" validar_azure.py'
+                    }
                 }
             }
         }
@@ -69,11 +119,11 @@ pipeline {
         }
 
         success {
-            echo 'ETL, pruebas automatizadas y publicacion en Azure completadas correctamente.'
+            echo 'CI/CD completado: ETL, Pytest y despliegues DEV, QAS y PRD validados.'
         }
 
         failure {
-            echo 'Error en el pipeline. Revisar Console Output.'
+            echo 'Error en CI/CD. Revisar Console Output.'
         }
     }
 }
