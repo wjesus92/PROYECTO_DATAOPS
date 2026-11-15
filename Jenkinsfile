@@ -49,6 +49,16 @@ pipeline {
                 bat '".venv\\Scripts\\python.exe" -m pytest tests/ -v'
             }
         }
+
+        stage('Publicar Parquet en Azure') {
+            steps {
+                withCredentials([
+                    string(credentialsId: 'azure-blob-sas', variable: 'AZURE_BLOB_SAS')
+                ]) {
+                    bat '".venv\\Scripts\\python.exe" subir_azure.py'
+                }
+            }
+        }
     }
 
     post {
@@ -61,11 +71,11 @@ pipeline {
         }
 
         success {
-            echo 'ETL y pruebas automatizadas ejecutadas correctamente.'
+            echo 'ETL, pruebas automatizadas y publicacion en Azure completadas correctamente.'
         }
 
         failure {
-            echo 'Error en ETL o Pytest. Revisar Console Output.'
+            echo 'Error en el pipeline. Revisar Console Output.'
         }
     }
 }
