@@ -52,7 +52,7 @@ pipeline {
             steps {
                 withEnv(['DATAOPS_ENTORNO=DEV']) {
                     withCredentials([
-                        string(credentialsId: 'azure-blob-sas', variable: 'AZURE_BLOB_SAS')
+                        string(credentialsId: 'azure-datalake-sas', variable: 'AZURE_DATALAKE_SAS')
                     ]) {
                         bat '".venv\\Scripts\\python.exe" subir_azure.py'
                     }
@@ -64,7 +64,7 @@ pipeline {
             steps {
                 withEnv(['DATAOPS_ENTORNO=QAS']) {
                     withCredentials([
-                        string(credentialsId: 'azure-blob-sas', variable: 'AZURE_BLOB_SAS')
+                        string(credentialsId: 'azure-datalake-sas', variable: 'AZURE_DATALAKE_SAS')
                     ]) {
                         bat '".venv\\Scripts\\python.exe" subir_azure.py'
                     }
@@ -76,7 +76,7 @@ pipeline {
             steps {
                 withEnv(['DATAOPS_ENTORNO=QAS']) {
                     withCredentials([
-                        string(credentialsId: 'azure-blob-sas', variable: 'AZURE_BLOB_SAS')
+                        string(credentialsId: 'azure-datalake-sas', variable: 'AZURE_DATALAKE_SAS')
                     ]) {
                         bat '".venv\\Scripts\\python.exe" validar_azure.py'
                     }
@@ -88,7 +88,7 @@ pipeline {
             steps {
                 withEnv(['DATAOPS_ENTORNO=PRD']) {
                     withCredentials([
-                        string(credentialsId: 'azure-blob-sas', variable: 'AZURE_BLOB_SAS')
+                        string(credentialsId: 'azure-datalake-sas', variable: 'AZURE_DATALAKE_SAS')
                     ]) {
                         bat '".venv\\Scripts\\python.exe" subir_azure.py'
                     }
@@ -100,7 +100,7 @@ pipeline {
             steps {
                 withEnv(['DATAOPS_ENTORNO=PRD']) {
                     withCredentials([
-                        string(credentialsId: 'azure-blob-sas', variable: 'AZURE_BLOB_SAS')
+                        string(credentialsId: 'azure-datalake-sas', variable: 'AZURE_DATALAKE_SAS')
                     ]) {
                         bat '".venv\\Scripts\\python.exe" validar_azure.py'
                     }
