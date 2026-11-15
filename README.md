@@ -90,9 +90,9 @@ El CSV de entrada, `.env`, `.venv/` y `salidas/` no deben subirse al repositorio
 
 ## 7. Configuración y ejecución local
 
-Requisitos: Python compatible, Git, acceso autorizado a PostgreSQL y al CSV, y dependencias de `requirements.txt`.
+**Requisitos:** Python, Git, acceso autorizado a PostgreSQL, acceso a Azure Blob Storage y las dependencias de `requirements.txt`.
 
-En PowerShell, desde la raíz del proyecto:
+Desde PowerShell, en la raíz del proyecto:
 
 ```powershell
 python -m venv .venv
@@ -100,14 +100,22 @@ python -m venv .venv
 Copy-Item .env.example .env
 ```
 
-Completar `.env` localmente con las variables `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASSWORD`, sin publicarlas. Para ejecutar el ETL de forma local, disponer del CSV autorizado en la ruta que requiera la versión del script y de la configuración de Azure si la lectura se realiza desde Blob Storage.
+Configurar el archivo `.env` con `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASSWORD`, sin publicar las credenciales.
+
+Configurar la variable de entorno `AZURE_BLOB_SAS` con un token SAS vigente que tenga permiso de lectura sobre el CSV almacenado en el contenedor `dataops-comisiones`.
+
+**No es necesario descargar manualmente el CSV:** `leer_comisiones.py` lo obtiene directamente desde Azure Blob Storage durante la ejecución del ETL.
+
+Ejecutar el procesamiento y las pruebas:
 
 ```powershell
 .\.venv\Scripts\python.exe etl_comisiones.py
 .\.venv\Scripts\python.exe -m pytest tests/ -v
 ```
 
-La salida local se genera en `salidas/empleados_comisiones_202610.parquet`.
+El resultado se genera en `salidas/empleados_comisiones_202610.parquet`.
+
+En Jenkins, el acceso a PostgreSQL y Azure se administra mediante las credenciales `dataops-env` y `azure-blob-sas`, sin incluir secretos en GitHub.
 
 ## 8. Configuración de Jenkins
 
