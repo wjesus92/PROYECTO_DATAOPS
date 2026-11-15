@@ -19,19 +19,19 @@ Azure Blob Storage                              │      ├── controles de 
                                                                         ▼
 GitHub (main) --> Jenkins (Jenkinsfile) --> CI: ETL + 8 pruebas Pytest
                                              │
-                                             └──> CD: Azure Blob Storage
+                                             └──> CD: Azure Data Lake Storage Gen2
                                                     ├── dataops-dev  (DEV)
                                                     ├── dataops-qas  (QAS) --> validación
                                                     └── dataops-prd  (PRD) --> validación
 ```
 
-Los entornos **DEV, QAS y PRD son contenedores separados dentro de la misma cuenta de almacenamiento** `stdataopscomisiones2026`. Esta implementación no equivale a tres suscripciones, tres cuentas de almacenamiento o tres infraestructuras Azure independientes.
+Los entornos **DEV, QAS y PRD son contenedores separados dentro de la cuenta Azure Data Lake Storage Gen2** `stdataopslake2026`. La cuenta `stdataopscomisiones2026` se usa solo como origen del CSV. Esta implementación no equivale a tres suscripciones, tres cuentas de almacenamiento o tres infraestructuras Azure independientes.
 
 ## 3. Tecnologías
 
 - Python, pandas y PyArrow: integración, transformación y escritura Parquet.
 - PostgreSQL y psycopg2: extracción de datos de empleados.
-- Azure Blob Storage y `azure-storage-blob`: lectura del CSV, publicación y comprobación del Parquet.
+- Azure Blob Storage `stdataopscomisiones2026` para lectura del CSV; Azure Data Lake Storage Gen2 con espacio de nombres jerárquico `stdataopslake2026` para publicación y comprobación del Parquet. Se utiliza la API Blob (`azure-storage-blob`) compatible con ADLS Gen2.
 - Pytest: ocho pruebas automatizadas del resultado ETL.
 - Git y GitHub: versionado y fuente del Jenkinsfile.
 - Jenkins Pipeline sobre Windows: ejecución de CI y CD.
@@ -53,6 +53,7 @@ PROYECTO_DATAOPS/
 ├── requirements.txt        # Dependencias
 ├── .env.example            # Plantilla sin secretos
 ├── .gitignore              # Exclusiones de archivos sensibles y generados
+├── infra/                 # Plantilla ARM y parámetros de ejemplo (no desplegados)
 └── README.md
 ```
 
@@ -115,7 +116,7 @@ Ejecutar el procesamiento y las pruebas:
 
 El resultado se genera en `salidas/empleados_comisiones_202610.parquet`.
 
-En Jenkins, el acceso a PostgreSQL y Azure se administra mediante las credenciales `dataops-env` y `azure-blob-sas`, sin incluir secretos en GitHub.
+En Jenkins, el acceso a PostgreSQL y Azure se administra mediante las credenciales `dataops-env`, `azure-blob-sas` y `azure-datalake-sas`, sin incluir secretos en GitHub.
 
 ## 8. Configuración de Jenkins
 
@@ -134,9 +135,10 @@ Trabajo: `PIPELINE_DATAOPS_COMISIONES`.
 |---|---|---|
 | `github-dataops-token` | Credencial Git | Acceso al repositorio privado |
 | `dataops-env` | Secret file | Variables de conexión a PostgreSQL |
-| `azure-blob-sas` | Secret text | Lectura/escritura de blobs autorizados |
+| `azure-blob-sas` | Secret text | Lectura del CSV en el Storage de origen |
+| `azure-datalake-sas` | Secret text | Publicación y validación del Parquet en Data Lake Gen2 |
 
-Una credencial histórica `dataops-comisiones-csv` puede existir en Jenkins, pero **la ejecución #10 ya descargó el CSV desde Azure**, no desde ese archivo secreto.
+Una credencial histórica `dataops-comisiones-csv` puede existir en Jenkins, pero **la ejecución #14 ya descargó el CSV desde Azure**, no desde ese archivo secreto.
 
 Los tokens SAS deben tener permisos mínimos y vencimiento controlado. Nunca publicar sus valores ni capturas que los revelen.
 
@@ -148,24 +150,24 @@ Los tokens SAS deben tener permisos mínimos y vencimiento controlado. Nunca pub
 | Preparar dependencias | Preparar `.venv` e instalar paquetes |
 | CI - Ejecutar ETL | Descargar CSV desde Azure, consultar PostgreSQL y generar Parquet |
 | CI - Pruebas automatizadas | Ejecutar ocho pruebas con Pytest |
-| CD - Desplegar DEV | Publicar Parquet en `dataops-dev` |
-| CD - Desplegar QAS | Publicar Parquet en `dataops-qas` |
+| CD - Desplegar DEV | Publicar Parquet en `stdataopslake2026/dataops-dev` |
+| CD - Desplegar QAS | Publicar Parquet en `stdataopslake2026/dataops-qas` |
 | Validar despliegue QAS | Leer y comprobar el Parquet en Azure |
-| CD - Desplegar PRD | Publicar Parquet en `dataops-prd` |
+| CD - Desplegar PRD | Publicar Parquet en `stdataopslake2026/dataops-prd` |
 | Validar despliegue PRD | Leer y comprobar el Parquet en Azure |
 | Post Actions | Limpiar archivos temporales sensibles y registrar resultado |
 
-La publicación de datos se realiza con `subir_azure.py` y la validación con `validar_azure.py`. No se ha implementado una aprobación manual previa a PRD ni un despliegue de infraestructura mediante plantillas ARM; el CD corresponde a la publicación del **artefacto de datos Parquet** en los contenedores existentes.
+La publicación de datos en `stdataopslake2026` se realiza con `subir_azure.py` y la validación con `validar_azure.py`. No se ha implementado una aprobación manual previa a PRD ni se ha ejecutado un despliegue de infraestructura mediante plantillas ARM; el CD corresponde a la publicación del **artefacto de datos Parquet** en los contenedores existentes.
 
 ## 10. Evidencia de ejecución exitosa
 
-**Jenkins, ejecución #10 — 14/11/2026, 20:51 (hora mostrada en Jenkins).**
+**Jenkins, ejecución #14 — 14/11/2026, 23:42 (hora local mostrada en Jenkins).**
 
-- Commit: `233171b` — `ci: implementar despliegues DEV QAS PRD con validaciones`.
+- Commit: `0f86ebe` — `feat: integrar Azure Data Lake Gen2 en pipeline CI CD`.
 - CSV descargado desde Azure: **34 registros**.
 - ETL: **48 empleados**, **S/ 480,043.40** consolidados.
 - Pytest: **8 passed**.
-- DEV: Parquet publicado en `dataops-dev`.
+- DEV: Parquet publicado en `stdataopslake2026/dataops-dev`.
 - QAS: Parquet publicado y validado; **48 empleados**, **S/ 480,043.40**.
 - PRD: Parquet publicado y validado; **48 empleados**, **S/ 480,043.40**.
 - Resultado final: **`Finished: SUCCESS`**.
@@ -184,8 +186,8 @@ La validación en QAS y PRD demuestra lectura del artefacto y controles registra
 Adjuntar al informe final:
 
 1. Captura del repositorio GitHub con el README y los scripts.
-2. Captura de Jenkins con la ejecución **#10** exitosa.
-3. Registro de consola de la ejecución #10, incluyendo extracción, conciliación y `8 passed`.
+2. Captura de Jenkins con la ejecución **#14** exitosa.
+3. Registro de consola de la ejecución #14, incluyendo extracción, conciliación y `8 passed`.
 4. Registros de publicación DEV, QAS y PRD y validaciones QAS/PRD.
 5. Capturas del portal Azure mostrando los contenedores `dataops-dev`, `dataops-qas` y `dataops-prd` con el Parquet.
 6. Breve informe con objetivo, arquitectura, pruebas, resultados, hallazgos y limitaciones.
@@ -198,11 +200,31 @@ No incluir contraseñas, cadenas de conexión ni tokens SAS en capturas o archiv
 - **Repositorio Git:** código, pruebas, Jenkinsfile y README versionados en GitHub.
 - **CI/CD:** Jenkins ejecuta pruebas y publica/valida el Parquet en tres entornos lógicos.
 - **Informe y evidencias:** se documentan resultados; las capturas y el informe final deben adjuntarse a la entrega.
-- **Plantillas ARM:** no implementadas, porque no se automatizó el aprovisionamiento de recursos Azure. Esta limitación se declara expresamente y puede afectar la evaluación del apartado de repositorio/despliegue.
+- **Plantillas ARM:** se incluyen archivos de infraestructura como código para aprovisionar una cuenta ADLS Gen2 y tres contenedores. No se han desplegado ni validado contra Azure; el pipeline Jenkins actual publica datos en recursos previamente creados.
 
 ## 13. Conclusión
 
-El proyecto integró datos de PostgreSQL y un CSV alojado en Azure, generó un Parquet conciliado y automatizó su prueba y publicación con GitHub y Jenkins. La ejecución #10 finalizó exitosamente, con ocho pruebas aprobadas y publicaciones en DEV, QAS y PRD, además de validaciones en QAS y PRD. La arquitectura usa una sola cuenta Azure Storage con contenedores separados por entorno; el aprovisionamiento mediante ARM y las aprobaciones manuales de producción quedan fuera del alcance implementado.
+El proyecto integró datos de PostgreSQL y un CSV alojado en Azure, generó un Parquet conciliado y automatizó su prueba y publicación con GitHub y Jenkins. La ejecución #14 finalizó exitosamente, con ocho pruebas aprobadas y publicaciones en DEV, QAS y PRD, además de validaciones en QAS y PRD. La arquitectura usa una cuenta Blob para entrada y otra cuenta ADLS Gen2 con tres contenedores lógicos para salida. Las plantillas ARM se incluyen como definición reproducible no ejecutada; no hay aprobaciones manuales de producción.
+
+
+
+## 14. Actualización ADLS Gen2 e infraestructura ARM (14/11/2026)
+
+**Arquitectura vigente:** `stdataopscomisiones2026/dataops-comisiones/ComisionEmpleados_V1_202610.csv` es el origen de comisiones; `rrhh.empleado` en PostgreSQL es la otra fuente. Jenkins ejecuta el ETL y ocho pruebas Pytest; después publica `empleados_comisiones_202610.parquet` en los contenedores `dataops-dev`, `dataops-qas` y `dataops-prd` de la cuenta **ADLS Gen2 `stdataopslake2026`**, con espacio de nombres jerárquico habilitado. QAS y PRD se validan mediante descarga y comprobaciones.
+
+**Evidencia verificada:** build Jenkins **#14**, commit `0f86ebe`, `8 passed`, `Finished: SUCCESS`, QAS/PRD con 48 empleados y S/ 480,043.40. Archivo: `EVIDENCIAS/Jenkins_Console_Output_14.txt`; capturas e informe complementario en `EVIDENCIAS/`. La ejecución no acredita despliegue de infraestructura ARM ni aislamiento de tres cuentas independientes.
+
+**ARM (infraestructura como código):** `infra/adls-gen2-template.json` y `infra/adls-gen2-parameters.example.json` definen una **cuenta ADLS Gen2 nueva** y tres contenedores privados. Son archivos de referencia preparados para versionar; **no fueron desplegados ni probados en Azure**. No ejecutar sobre la cuenta existente `stdataopslake2026` sin revisar la configuración real y validar el cambio.
+
+Ejemplo de validación (requiere Azure CLI instalado y sesión autenticada):
+
+```powershell
+az deployment group validate --resource-group rg-dataops-comisiones --template-file infra/adls-gen2-template.json --parameters @infra/adls-gen2-parameters.example.json
+```
+
+Para desplegar en una cuenta **nueva**, sustituir el nombre de ejemplo por uno globalmente único, confirmar suscripción, región, cuota y costes; después ejecutar `az deployment group create` con los mismos argumentos. El despliegue de infraestructura es un paso **manual e independiente** del Jenkinsfile actual.
+
+**Seguridad:** los SAS son temporales y deben renovarse al caducar. No versionar `.env`, tokens, cadenas de conexión ni secretos de Jenkins.
 
 
 ## AUTOR 
