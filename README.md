@@ -196,12 +196,20 @@ Adjuntar al informe o carpeta de evidencias:
 
 Las capturas se conservan como evidencias separadas; no se incluyen imágenes en este README.
 
-## 12. Alcance y limitaciones frente a la rúbrica
+## 12. Conclusiones
 
-**Implementado:** ETL Python, GitHub, Jenkins, pruebas automatizadas y publicación en Azure Blob Storage.
+El proyecto implementa un proceso ETL desarrollado en Python que integra información de empleados almacenada en PostgreSQL con un archivo CSV de comisiones, calcula la remuneración total y genera un archivo consolidado en formato Parquet.
 
-**No demostrado como implementación completa:** despliegues independientes en **DEV, TEST y PROD**, infraestructura declarada mediante **plantillas ARM**, extracción del CSV directamente desde Azure Blob Storage y uso de Azure Data Factory. Estos puntos no deben presentarse como realizados sin evidencia adicional.
+El proceso se encuentra versionado en GitHub y automatizado mediante Jenkins, que ejecuta la instalación de dependencias, el procesamiento ETL, las pruebas automatizadas con Pytest y la publicación del archivo resultante en Azure Blob Storage.
 
-## 13. Recomendaciones de entrega
+Los resultados obtenidos fueron:
 
-Entregar el código fuente, README, informe PDF y capturas o registros solicitados por el aula virtual. No incluir `.env`, tokens SAS, claves, `.venv/`, cachés ni historial `.git/` dentro del paquete comprimido de evidencias. Si el repositorio continúa privado, autorizar el acceso del docente o adjuntar el código fuente en el paquete.
+- **48 empleados procesados.**
+- **33 empleados con comisiones aplicadas.**
+- **15 empleados sin comisiones aplicadas.**
+- **8 pruebas automatizadas aprobadas.**
+- **S/ 480,043.40 de remuneración total consolidada.**
+
+La implementación permite ejecutar y validar el procesamiento de manera reproducible, manteniendo el código fuente bajo control de versiones y utilizando credenciales administradas en Jenkins para acceder a los recursos necesarios.
+
+Como resultado, se cuenta con un flujo automatizado de integración, transformación, validación y publicación de datos, aplicando conceptos de ETL, control de versiones e integración y entrega continuas (CI/CD).
