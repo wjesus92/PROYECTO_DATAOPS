@@ -2,100 +2,97 @@
 
 ## 1. Objetivo
 
-Implementar y automatizar un proceso ETL que integre información de empleados almacenada en PostgreSQL con un archivo CSV de comisiones, calcule el salario total por empleado y genere un archivo Parquet. El flujo se versiona con Git/GitHub, se ejecuta y valida mediante Jenkins y publica el resultado en Azure Blob Storage.
+Implementar un flujo ETL en Python que integre la tabla `rrhh.empleado` de PostgreSQL y un CSV de comisiones almacenado en Azure Blob Storage, calcule el salario total por empleado y genere un archivo Parquet. El código se versiona en GitHub y se ejecuta con Jenkins, que realiza pruebas automatizadas y publica el resultado en los entornos lógicos DEV, QAS y PRD.
 
-**Repositorio:** https://github.com/wjesus92/PROYECTO_DATAOPS (privado; requiere autorización para acceder).
+**Repositorio:** https://github.com/wjesus92/PROYECTO_DATAOPS (privado; requiere acceso autorizado).
 
-## 2. Arquitectura y flujo
+**Modalidad elegida:** script Python, alternativa permitida por el enunciado. No se utiliza Azure Data Factory.
+
+## 2. Arquitectura implementada
 
 ```text
-PostgreSQL (rrhh.empleado) ──┐
-                             ├─> Python / pandas (etl_comisiones.py)
-CSV de comisiones ───────────┘       │
-                                     ├─> Conciliaciones y controles
-                                     └─> salidas/empleados_comisiones_202610.parquet
-                                                │
-GitHub (main) ──> Jenkins (Jenkinsfile) ─────────┤
-                   ├─ Preparar dependencias     ├─> Pytest: 8 pruebas
-                   ├─ Ejecutar ETL              └─> subir_azure.py
-                   ├─ Pruebas automatizadas             │
-                   └─ Publicar Parquet en Azure ────────┘
-                                                        ▼
-                                      Azure Blob Storage / dataops-comisiones
+PostgreSQL (rrhh.empleado) ---------------------┐
+                                                ├──> Python / pandas (etl_comisiones.py)
+Azure Blob Storage                              │      ├── controles de calidad y conciliación
+  dataops-comisiones/                           │      └── salidas/empleados_comisiones_202610.parquet
+  ComisionEmpleados_V1_202610.csv --------------┘                       │
+                                                                        ▼
+GitHub (main) --> Jenkins (Jenkinsfile) --> CI: ETL + 8 pruebas Pytest
+                                             │
+                                             └──> CD: Azure Blob Storage
+                                                    ├── dataops-dev  (DEV)
+                                                    ├── dataops-qas  (QAS) --> validación
+                                                    └── dataops-prd  (PRD) --> validación
 ```
 
-El código implementa un ETL en Python; **no utiliza Azure Data Factory**. El origen CSV se proporciona al trabajo de Jenkins mediante una credencial de archivo; **no se extrae desde Azure Blob Storage** en la implementación actual.
+Los entornos **DEV, QAS y PRD son contenedores separados dentro de la misma cuenta de almacenamiento** `stdataopscomisiones2026`. Esta implementación no equivale a tres suscripciones, tres cuentas de almacenamiento o tres infraestructuras Azure independientes.
 
 ## 3. Tecnologías
 
-- Python, pandas y PyArrow: transformación y salida Parquet.
-- PostgreSQL y psycopg2: consulta de empleados.
-- python-dotenv: configuración de conexión local.
-- Pytest: pruebas automáticas.
-- Git y GitHub: control de versiones.
-- Jenkins Pipeline: integración y ejecución automatizada en Windows.
-- Azure Blob Storage (`azure-storage-blob`): publicación del Parquet mediante SAS.
+- Python, pandas y PyArrow: integración, transformación y escritura Parquet.
+- PostgreSQL y psycopg2: extracción de datos de empleados.
+- Azure Blob Storage y `azure-storage-blob`: lectura del CSV, publicación y comprobación del Parquet.
+- Pytest: ocho pruebas automatizadas del resultado ETL.
+- Git y GitHub: versionado y fuente del Jenkinsfile.
+- Jenkins Pipeline sobre Windows: ejecución de CI y CD.
+- `python-dotenv`: configuración local de conexión.
 
 ## 4. Estructura del repositorio
 
 ```text
 PROYECTO_DATAOPS/
-├── etl_comisiones.py         # Extracción, transformación, conciliación y Parquet
-├── extraer_empleados.py      # Utilidad de extracción de empleados
-├── leer_comisiones.py        # Utilidad de lectura del CSV
-├── probar_conexion.py        # Verificación de conexión PostgreSQL
-├── subir_azure.py            # Carga del Parquet a Azure Blob Storage
-├── Jenkinsfile               # Pipeline CI/CD de Jenkins
+├── etl_comisiones.py       # ETL y generación del Parquet
+├── extraer_empleados.py    # Utilidad de consulta PostgreSQL
+├── leer_comisiones.py      # Lectura de comisiones
+├── probar_conexion.py      # Comprobación de conexión
+├── subir_azure.py          # Publicación del Parquet por entorno
+├── validar_azure.py        # Validación del Parquet publicado en Azure
+├── Jenkinsfile             # Pipeline CI/CD
 ├── tests/
-│   └── test_etl.py           # Ocho pruebas automatizadas
-├── requirements.txt          # Dependencias Python
-├── .env.example              # Plantilla sin secretos
-├── .gitignore                # Exclusiones de Git
+│   └── test_etl.py         # Ocho pruebas Pytest
+├── requirements.txt        # Dependencias
+├── .env.example            # Plantilla sin secretos
+├── .gitignore              # Exclusiones de archivos sensibles y generados
 └── README.md
 ```
 
-Los archivos `.env`, `ComisionEmpleados_V1_202610.csv`, `.venv/` y `salidas/` son locales o generados y están excluidos del control de versiones. No se deben publicar credenciales ni tokens.
+El CSV de entrada, `.env`, `.venv/` y `salidas/` no deben subirse al repositorio. Revisar `.gitignore` antes de publicar cambios.
 
-## 5. Lógica del ETL
+## 5. Reglas del ETL
 
-1. Consultar `rrhh.empleado` en PostgreSQL: `empleado_id`, nombres, apellidos, salario base y tope de comisión.
-2. Leer `ComisionEmpleados_V1_202610.csv` (separador `;`, codificación UTF-8 con BOM).
-3. Comprobar unicidad de `empleado_id` en ambas fuentes.
-4. Hacer una combinación izquierda (`left join`) por `empleado_id`, conservando todos los empleados de PostgreSQL.
-5. Asignar comisión cero a empleados sin coincidencia en el CSV.
+1. Consultar empleados desde `rrhh.empleado` en PostgreSQL.
+2. Descargar y leer `ComisionEmpleados_V1_202610.csv` desde Azure Blob Storage durante la ejecución automatizada.
+3. Validar que `empleado_id` no tenga duplicados en ninguna fuente.
+4. Combinar las fuentes con un `left join` por `empleado_id`, conservando todos los empleados de PostgreSQL.
+5. Asignar comisión cero a los empleados sin coincidencia en el CSV.
 6. Calcular `salario_total = mnt_salario + comision`, redondeado a dos decimales.
-7. Conciliar salarios, comisiones y total; verificar cantidad de empleados y valores no nulos.
-8. Guardar `salidas/empleados_comisiones_202610.parquet`.
+7. Validar cantidades, nulos y conciliación de importes.
+8. Generar `salidas/empleados_comisiones_202610.parquet`.
 
-El campo `mnt_tope_comision` se consulta, pero **no se aplica como límite al cálculo**; se utiliza la suma directa solicitada en el ejercicio.
+**Alcance de la fórmula:** se utiliza la suma directa de salario y comisión. Aunque se consulta `mnt_tope_comision`, no se aplica un límite en el cálculo implementado. No se debe confundir esta lógica con una versión que aplique topes.
 
-## 6. Resultados validados
+## 6. Resultados del periodo 202610
 
 | Indicador | Resultado |
 |---|---:|
-| Empleados de PostgreSQL | 48 |
+| Empleados en PostgreSQL | 48 |
 | Registros del CSV | 34 |
 | Empleados con comisión aplicada | 33 |
 | Empleados sin comisión aplicada | 15 |
 | Salarios base | S/ 138,043.40 |
 | Comisiones aplicadas | S/ 342,000.00 |
-| Total consolidado | **S/ 480,043.40** |
-| Pruebas Pytest | **8 aprobadas** |
+| **Total consolidado** | **S/ 480,043.40** |
+| Pruebas Pytest | **8 de 8 aprobadas** |
 
-Conciliación: **S/ 138,043.40 + S/ 342,000.00 = S/ 480,043.40**.
+**Conciliación:** S/ 138,043.40 + S/ 342,000.00 = S/ 480,043.40.
 
-### Hallazgos de calidad de datos
+**Hallazgo:** el `empleado_id` 4 aparece en el CSV con una comisión de S/ 12,000, pero no existe en la tabla PostgreSQL consultada. Esa comisión no se suma al total aplicado. La conciliación matemática no sustituye la verificación funcional de identidad y reglas de negocio.
 
-- El `empleado_id` 4 del CSV no aparece en PostgreSQL; su comisión de S/ 12,000 no se incluye entre las comisiones aplicadas.
-- Se detectaron diferencias de nombres entre fuentes para ciertos identificadores; requieren verificación de identidad.
-- Los topes de comisión no se aplicaron porque la fórmula implementada fue la suma directa de salario y comisión.
-- La conciliación numérica es correcta, pero no sustituye la validación funcional de las identidades y reglas de negocio.
+## 7. Configuración y ejecución local
 
-## 7. Requisitos y ejecución local (Windows)
+Requisitos: Python compatible, Git, acceso autorizado a PostgreSQL y al CSV, y dependencias de `requirements.txt`.
 
-Requisitos: Python compatible con las dependencias, Git, acceso a la base PostgreSQL, archivo CSV autorizado y permisos para crear archivos en la carpeta del proyecto.
-
-Desde PowerShell, dentro de `PROYECTO_DATAOPS`:
+En PowerShell, desde la raíz del proyecto:
 
 ```powershell
 python -m venv .venv
@@ -103,113 +100,102 @@ python -m venv .venv
 Copy-Item .env.example .env
 ```
 
-Editar `.env` **solo en el equipo local** con los valores autorizados:
-
-```dotenv
-DB_HOST=
-DB_PORT=5432
-DB_NAME=
-DB_USER=
-DB_PASSWORD=
-```
-
-Colocar el archivo `ComisionEmpleados_V1_202610.csv` en la raíz del proyecto y ejecutar:
+Completar `.env` localmente con las variables `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASSWORD`, sin publicarlas. Para ejecutar el ETL de forma local, disponer del CSV autorizado en la ruta que requiera la versión del script y de la configuración de Azure si la lectura se realiza desde Blob Storage.
 
 ```powershell
 .\.venv\Scripts\python.exe etl_comisiones.py
 .\.venv\Scripts\python.exe -m pytest tests/ -v
 ```
 
-El resultado queda en `salidas/empleados_comisiones_202610.parquet`. No ejecutar `subir_azure.py` sin una credencial SAS válida y autorizada.
+La salida local se genera en `salidas/empleados_comisiones_202610.parquet`.
 
-## 8. Jenkins: configuración y ejecución
+## 8. Configuración de Jenkins
 
-El `Jenkinsfile` define estas etapas:
+Trabajo: `PIPELINE_DATAOPS_COMISIONES`.
 
-1. **Verificar entorno:** comprobar Python y Git.
-2. **Preparar dependencias:** crear `.venv` si falta e instalar `requirements.txt`.
-3. **Ejecutar ETL:** recuperar el archivo `.env` y el CSV desde credenciales de Jenkins y ejecutar el ETL.
-4. **Pruebas automatizadas:** ejecutar `pytest tests/ -v`.
-5. **Publicar Parquet en Azure:** ejecutar `subir_azure.py` con un token SAS almacenado en Jenkins.
-6. **Post Actions:** eliminar del workspace los archivos `.env` y CSV copiados durante el trabajo, y registrar el resultado.
-
-### Configuración del trabajo
-
-- Crear un trabajo de tipo **Pipeline** en Jenkins.
-- Elegir **Pipeline script from SCM**, SCM **Git**.
-- URL: `https://github.com/wjesus92/PROYECTO_DATAOPS.git`.
+- Tipo: **Pipeline**.
+- Definición: **Pipeline script from SCM**.
+- SCM: Git, repositorio `https://github.com/wjesus92/PROYECTO_DATAOPS.git`.
 - Rama: `*/main`.
 - Ruta del script: `Jenkinsfile`.
-- Configurar acceso al repositorio privado con una credencial de GitHub autorizada.
+- Agente: Windows con Python y Git instalados. La ruta `PYTHON_EXE` del Jenkinsfile es específica del equipo y debe adaptarse si se migra el trabajo.
 
-### Credenciales requeridas
+### Credenciales
 
-| ID de Jenkins | Tipo | Finalidad |
+| ID de Jenkins | Tipo | Uso |
 |---|---|---|
-| `github-dataops-token` | Usuario/contraseña o credencial compatible con Git | Acceso al repositorio privado |
-| `dataops-env` | Secret file | Archivo `.env` con configuración PostgreSQL |
-| `dataops-comisiones-csv` | Secret file | CSV de comisiones autorizado |
-| `azure-blob-sas` | Secret text | Token SAS para escribir el blob |
+| `github-dataops-token` | Credencial Git | Acceso al repositorio privado |
+| `dataops-env` | Secret file | Variables de conexión a PostgreSQL |
+| `azure-blob-sas` | Secret text | Lectura/escritura de blobs autorizados |
 
-**Seguridad:** no escribir valores de credenciales en Git, en el README, en capturas ni en el informe. Los SAS tienen vencimiento y permisos limitados; renovar y actualizar la credencial de Jenkins cuando corresponda. Los archivos copiados al workspace se eliminan al finalizar, pero esto no reemplaza el control de acceso al agente Jenkins.
+Una credencial histórica `dataops-comisiones-csv` puede existir en Jenkins, pero **la ejecución #10 ya descargó el CSV desde Azure**, no desde ese archivo secreto.
 
-**Dependencia del entorno:** el `Jenkinsfile` actual utiliza una ruta absoluta a Python instalada en Windows (`PYTHON_EXE`). Para ejecutarlo en otra computadora o agente, se debe ajustar esa ruta y comprobar los permisos de la cuenta que ejecuta Jenkins.
+Los tokens SAS deben tener permisos mínimos y vencimiento controlado. Nunca publicar sus valores ni capturas que los revelen.
 
-## 9. Azure Blob Storage
+## 9. Pipeline CI/CD implementado
 
-El script `subir_azure.py` publica el archivo Parquet en:
+| Etapa | Acción |
+|---|---|
+| Verificar entorno | Comprobar Python y Git |
+| Preparar dependencias | Preparar `.venv` e instalar paquetes |
+| CI - Ejecutar ETL | Descargar CSV desde Azure, consultar PostgreSQL y generar Parquet |
+| CI - Pruebas automatizadas | Ejecutar ocho pruebas con Pytest |
+| CD - Desplegar DEV | Publicar Parquet en `dataops-dev` |
+| CD - Desplegar QAS | Publicar Parquet en `dataops-qas` |
+| Validar despliegue QAS | Leer y comprobar el Parquet en Azure |
+| CD - Desplegar PRD | Publicar Parquet en `dataops-prd` |
+| Validar despliegue PRD | Leer y comprobar el Parquet en Azure |
+| Post Actions | Limpiar archivos temporales sensibles y registrar resultado |
 
-- **Cuenta de almacenamiento:** `stdataopscomisiones2026`.
-- **Contenedor privado:** `dataops-comisiones`.
-- **Blob:** `empleados_comisiones_202610.parquet`.
+La publicación de datos se realiza con `subir_azure.py` y la validación con `validar_azure.py`. No se ha implementado una aprobación manual previa a PRD ni un despliegue de infraestructura mediante plantillas ARM; el CD corresponde a la publicación del **artefacto de datos Parquet** en los contenedores existentes.
 
-El script usa la variable de entorno `AZURE_BLOB_SAS` suministrada por Jenkins. La carga utiliza `BlobClient.upload_blob(..., overwrite=True)`, por lo que una nueva ejecución puede reemplazar el blob existente.
+## 10. Evidencia de ejecución exitosa
 
-La publicación se verificó mediante capturas del portal de Azure. El almacenamiento implementado es **Azure Blob Storage**; no se ha demostrado habilitación de espacio de nombres jerárquico de Azure Data Lake Storage Gen2.
+**Jenkins, ejecución #10 — 14/11/2026, 20:51 (hora mostrada en Jenkins).**
 
-## 10. Pruebas automatizadas
+- Commit: `233171b` — `ci: implementar despliegues DEV QAS PRD con validaciones`.
+- CSV descargado desde Azure: **34 registros**.
+- ETL: **48 empleados**, **S/ 480,043.40** consolidados.
+- Pytest: **8 passed**.
+- DEV: Parquet publicado en `dataops-dev`.
+- QAS: Parquet publicado y validado; **48 empleados**, **S/ 480,043.40**.
+- PRD: Parquet publicado y validado; **48 empleados**, **S/ 480,043.40**.
+- Resultado final: **`Finished: SUCCESS`**.
 
-El archivo `tests/test_etl.py` contiene ocho pruebas:
+Registro final del pipeline:
 
-1. Parquet no vacío.
-2. Columnas requeridas.
-3. Empleados sin identificadores duplicados.
-4. Salarios sin valores nulos.
-5. Cálculo de `salario_total`.
-6. Comisiones no negativas.
-7. Cantidad esperada de empleados.
-8. Conciliación de totales.
+```text
+CI/CD completado: ETL, Pytest y despliegues DEV, QAS y PRD validados.
+Finished: SUCCESS
+```
 
-En el registro de Jenkins compartido para la ejecución del ETL se observaron **8 pruebas aprobadas**. Las pruebas comprueban el Parquet producido; no sustituyen una verificación independiente de reglas de negocio.
+La validación en QAS y PRD demuestra lectura del artefacto y controles registrados por el script; no implica una auditoría independiente de todas las reglas de negocio.
 
-## 11. Evidencias para el informe final
+## 11. Evidencias para entregar
 
-Adjuntar al informe o carpeta de evidencias:
+Adjuntar al informe final:
 
-- Captura del repositorio GitHub y archivos principales.
-- Captura del Jenkinsfile o vista de etapas de Jenkins.
-- Registro **Console Output** con ejecución exitosa del ETL y totales.
-- Registro Pytest con **8 passed**.
-- Registro de la etapa **Publicar Parquet en Azure** finalizada con éxito.
-- Captura del portal Azure mostrando la cuenta, contenedor privado y archivo Parquet.
-- Resumen de hallazgos y conciliación numérica.
+1. Captura del repositorio GitHub con el README y los scripts.
+2. Captura de Jenkins con la ejecución **#10** exitosa.
+3. Registro de consola de la ejecución #10, incluyendo extracción, conciliación y `8 passed`.
+4. Registros de publicación DEV, QAS y PRD y validaciones QAS/PRD.
+5. Capturas del portal Azure mostrando los contenedores `dataops-dev`, `dataops-qas` y `dataops-prd` con el Parquet.
+6. Breve informe con objetivo, arquitectura, pruebas, resultados, hallazgos y limitaciones.
 
-Las capturas se conservan como evidencias separadas; no se incluyen imágenes en este README.
+No incluir contraseñas, cadenas de conexión ni tokens SAS en capturas o archivos entregables.
 
-## 12. Conclusiones
+## 12. Alcance frente a la rúbrica
 
-El proyecto implementa un proceso ETL desarrollado en Python que integra información de empleados almacenada en PostgreSQL con un archivo CSV de comisiones, calcula la remuneración total y genera un archivo consolidado en formato Parquet.
+- **Pipeline ADF o Python:** implementado con Python; genera Parquet.
+- **Repositorio Git:** código, pruebas, Jenkinsfile y README versionados en GitHub.
+- **CI/CD:** Jenkins ejecuta pruebas y publica/valida el Parquet en tres entornos lógicos.
+- **Informe y evidencias:** se documentan resultados; las capturas y el informe final deben adjuntarse a la entrega.
+- **Plantillas ARM:** no implementadas, porque no se automatizó el aprovisionamiento de recursos Azure. Esta limitación se declara expresamente y puede afectar la evaluación del apartado de repositorio/despliegue.
 
-El proceso se encuentra versionado en GitHub y automatizado mediante Jenkins, que ejecuta la instalación de dependencias, el procesamiento ETL, las pruebas automatizadas con Pytest y la publicación del archivo resultante en Azure Blob Storage.
+## 13. Conclusión
 
-Los resultados obtenidos fueron:
+El proyecto integró datos de PostgreSQL y un CSV alojado en Azure, generó un Parquet conciliado y automatizó su prueba y publicación con GitHub y Jenkins. La ejecución #10 finalizó exitosamente, con ocho pruebas aprobadas y publicaciones en DEV, QAS y PRD, además de validaciones en QAS y PRD. La arquitectura usa una sola cuenta Azure Storage con contenedores separados por entorno; el aprovisionamiento mediante ARM y las aprobaciones manuales de producción quedan fuera del alcance implementado.
 
-- **48 empleados procesados.**
-- **33 empleados con comisiones aplicadas.**
-- **15 empleados sin comisiones aplicadas.**
-- **8 pruebas automatizadas aprobadas.**
-- **S/ 480,043.40 de remuneración total consolidada.**
 
-La implementación permite ejecutar y validar el procesamiento de manera reproducible, manteniendo el código fuente bajo control de versiones y utilizando credenciales administradas en Jenkins para acceder a los recursos necesarios.
-
-Como resultado, se cuenta con un flujo automatizado de integración, transformación, validación y publicación de datos, aplicando conceptos de ETL, control de versiones e integración y entrega continuas (CI/CD).
+## AUTOR 
+WILLIAM JESUS FLORIANO ROMERO
